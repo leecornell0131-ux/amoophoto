@@ -86,6 +86,13 @@ final class TwinsTests: XCTestCase {
         XCTAssertFalse(Twins.same(a, []))
     }
 
+    func testMostPhotosFirst() {
+        let two = SimilarGroup(photos: [shot("a", 100), shot("b", 101)])!, old = SimilarGroup(photos: [shot("c", 0), shot("d", 1)])!
+        let three = SimilarGroup(photos: [shot("e", 50), shot("f", 51), shot("g", 52)])!
+        XCTAssertEqual(Twins.sorted([old, two, three], by: .most).map(\.id), ["e", "a", "c"])
+        XCTAssertEqual(Twins.sorted([old, three, two], by: .recent).map(\.id), ["a", "e", "c"])
+    }
+
     func testCopiesKeepTheLargest() {
         let photos = [shot("small", 0, place: GeoPoint(1, 1)), shot("big", 9), shot("bigger", 20, place: GeoPoint(1, 1))]
         XCTAssertEqual(SimilarGroup(copies: photos, pixels: ["small": 1, "big": 5, "bigger": 5])?.bestID, "bigger")
