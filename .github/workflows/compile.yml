@@ -1,0 +1,68 @@
+name: 컴파일 확인
+# 맥은 무료 시간이 10배로 줄어든다(한 달에 맥 200분). 그래서 올릴 때마다 돌지 않고, 커밋 글에 적었을 때만 돈다.
+#   [mac]   컴파일만, 2분쯤       [shots] 컴파일하고 shots.only의 화면까지, 4분쯤
+#   [face]  얼굴 AI 테스트까지    [tour]  손가락 동작 녹화까지, 15~20분
+# 고칠 것을 모아 마지막 커밋에 한 번만 적는다. 안 적으면 시작하지 않아 시간이 들지 않는다.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['ios/**', '.github/workflows/compile.yml']
+  workflow_dispatch:
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  compile:
+    if: >-
+      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[shots]')
+      || contains(github.event.head_commit.message, '[face]') || contains(github.event.head_commit.message, '[tour')
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: 프로젝트 만들기
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ios && mkdir -p build/shots && xcodegen generate
+      - name: 시뮬레이터용 컴파일
+        run: |
+          set -o pipefail
+          cd ios
+          xcodebuild -project PhotoTidy.xcodeproj -scheme PhotoTidy -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > build.log 2>&1 \
+            || { mkdir -p build/shots; grep -E "error:|warning: unre" build.log | sort -u | head -100 | tee build/shots/errors.txt; tail -5 build.log; exit 1; }
+          grep -E "App/.*warning:" build.log | sort -u | head -30 || true
+      - name: 얼굴 AI 테스트
+        if: contains(github.event.head_commit.message, '[face]')
+        run: |
+          swift test --package-path ios/FaceKit 2>&1 | tee ios/build/shots/facekit.txt | grep -vE "^\\[" | tail -60
+          exit "${PIPESTATUS[0]}"
+      # 커밋 글에 [tour]를 적었을 때만 손가락 동작으로 한 바퀴 돌며 녹화한다. 15분쯤 걸린다. [tour:testTourLearned]처럼 적으면 그 검사만 한다.
+      - name: 한 바퀴 돌며 녹화
+        if: contains(github.event.head_commit.message, '[tour')
+        run: |
+          cd ios
+          export ONE="$(git log -1 --format=%B | sed -nE 's/.*\[tour:([A-Za-z]+)\].*/\1/p' | head -1)"
+          xcodebuild -project PhotoTidy.xcodeproj -scheme Tour -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build-for-testing > tour-build.log 2>&1 \
+            || { grep "error:" tour-build.log | sort -u | head; exit 1; }
+          tools/tour.sh
+      - name: 화면 찍기
+        if: contains(github.event.head_commit.message, '[shots]')
+        env:
+          ONLY: ${{ github.ref_name == 'claude/project-thread-kldshc' && 'faces' || '' }}
+        run: ios/tools/shots.sh
+      - name: 찍은 화면을 ci-screenshots 브랜치에 올리기
+        if: always()
+        env:
+          # 얼굴 작업 화면이 다른 작업의 화면을 덮어쓰지 않게 따로 올린다.
+          SHOTS: ${{ github.ref_name == 'claude/project-thread-kldshc' && 'ci-screenshots-faces' || 'ci-screenshots' }}
+        run: |
+          cd ios/build/shots && ls -la
+          find . -size +95M -delete
+          git init -q -b ci-screenshots
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "ci-screenshots:${SHOTS:-ci-screenshots}"
