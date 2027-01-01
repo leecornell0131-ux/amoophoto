@@ -201,8 +201,9 @@ public enum Twins {
     public enum Order: String, CaseIterable, Sendable { case most, recent }
 
     /// 장수가 많은 묶음부터, 또는 최근에 찍은 묶음부터. 장수가 같으면 최근 것이 먼저다.
+    /// 날짜는 화면에 적는 첫 사진의 날짜로 본다. 나중에 다시 저장한 사본의 날짜로 보면 적힌 날짜와 순서가 어긋난다.
     public static func sorted(_ groups: [SimilarGroup], by order: Order) -> [SimilarGroup] {
-        let keyed = groups.map { (group: $0, count: order == .most ? $0.photos.count : 0, date: $0.photos.map(\.date).max() ?? .distantPast) }
+        let keyed = groups.map { (group: $0, count: order == .most ? $0.photos.count : 0, date: $0.photos[0].date) }
         return keyed.sorted { ($0.count, $0.date, $0.group.id) > ($1.count, $1.date, $1.group.id) }.map(\.group)
     }
 

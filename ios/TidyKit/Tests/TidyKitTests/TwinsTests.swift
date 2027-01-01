@@ -91,6 +91,9 @@ final class TwinsTests: XCTestCase {
         let three = SimilarGroup(photos: [shot("e", 50), shot("f", 51), shot("g", 52)])!
         XCTAssertEqual(Twins.sorted([old, two, three], by: .most).map(\.id), ["e", "a", "c"])
         XCTAssertEqual(Twins.sorted([old, three, two], by: .recent).map(\.id), ["a", "e", "c"])
+        // 오래전 사진의 사본을 오늘 저장했어도 화면에 적힌 날짜대로 놓인다.
+        let copied = SimilarGroup(copies: [shot("x", 10), shot("y", 900)], pixels: [:])!
+        XCTAssertEqual(Twins.sorted([copied, two, old], by: .recent).map { $0.photos[0].id }, ["a", "x", "c"])
     }
 
     func testCopiesKeepTheLargest() {
