@@ -63,6 +63,7 @@ jobs:
           SHOTS: ${{ github.ref_name == 'claude/project-thread-kldshc' && 'ci-screenshots-faces' || 'ci-screenshots' }}
         run: |
           cd ios/build/shots && ls -la
+          [ -n "$(ls -A)" ] || { echo "찍은 화면이 없다"; exit 0; }
           find . -size +95M -delete
           git init -q -b ci-screenshots
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
