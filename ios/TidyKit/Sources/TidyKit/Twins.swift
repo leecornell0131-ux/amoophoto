@@ -198,6 +198,14 @@ public enum Twins {
 
     // MARK: 묶음
 
+    public enum Order: String, CaseIterable, Sendable { case most, recent }
+
+    /// 장수가 많은 묶음부터, 또는 최근에 찍은 묶음부터. 장수가 같으면 최근 것이 먼저다.
+    public static func sorted(_ groups: [SimilarGroup], by order: Order) -> [SimilarGroup] {
+        let keyed = groups.map { (group: $0, count: order == .most ? $0.photos.count : 0, date: $0.photos.map(\.date).max() ?? .distantPast) }
+        return keyed.sorted { ($0.count, $0.date, $0.group.id) > ($1.count, $1.date, $1.group.id) }.map(\.group)
+    }
+
     /// 화면에 보여 줄 묶음. 똑같은 사진이 먼저고, 비슷한 사진은 최근 것부터다. 한 사진은 한 묶음에만 든다.
     /// `pixels`는 사진의 화소 수, `kept`는 사용자가 모두 남기기로 한 묶음이다.
     public static func groups(same: [Set<PhotoID>], alike: [[Photo]], photos: [Photo], pixels: [PhotoID: Int], kept: [Set<PhotoID>] = []) -> [SimilarGroup] {

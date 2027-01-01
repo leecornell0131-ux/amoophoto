@@ -202,13 +202,22 @@ final class TourTests: XCTestCase {
         let clear = app.buttons.matching(NSPredicate(format: "label CONTAINS '장 지우기, '")).firstMatch
         XCTAssertTrue(clear.waitForExistence(timeout: 5), "사본을 미리 고르지 않음")
         let before = number(clear)
+        // 장수가 많은 묶음이 먼저고, 날짜순으로 바꾸면 최근 묶음이 먼저다.
+        let top = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '장, 20'")).firstMatch, most = top.label
+        app.buttons["날짜순"].tap(); sleep(1)
+        print("TOUR \(Date().timeIntervalSince1970) twins-order \(most) / \(top.label)")
+        XCTAssertNotEqual(most, top.label, "순서가 바뀌지 않음")
+        app.buttons["많은 순"].tap(); sleep(1)
+        XCTAssertEqual(most, top.label, "많은 순으로 돌아오지 않음")
+        let spare = app.buttons["지울 사진"].firstMatch
+        for _ in 0..<15 where !(spare.exists && spare.isHittable) { drag(at(0.5, 0.6), at(0.5, 0.3)) }
         // 지우기로 한 사본을 베스트로 바꿔도 지울 장수는 그대로다.
-        app.buttons["지울 사진"].firstMatch.tap(); sleep(1)
+        spare.tap(); sleep(1)
         app.buttons["베스트로 바꾸기"].firstMatch.tap(); sleep(1)
         print("TOUR \(Date().timeIntervalSince1970) twins-best \(clear.label)")
         XCTAssertEqual(number(clear), before, "베스트를 바꾸니 지울 장수가 달라짐")
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '베스트만 남기고' AND label ENDSWITH '장 지우기'")).firstMatch
-        for _ in 0..<12 where !(more.exists && more.isHittable) { drag(at(0.5, 0.6), at(0.5, 0.3)) }
+        for _ in 0..<12 where !(more.exists && more.isHittable) { drag(at(0.5, 0.3), at(0.5, 0.6)) }
         let extra = Int(more.label.filter(\.isNumber)) ?? 0
         more.tap(); sleep(1)
         print("TOUR \(Date().timeIntervalSince1970) twins-more \(clear.label)")

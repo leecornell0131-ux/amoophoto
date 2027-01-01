@@ -13,12 +13,13 @@ struct TwinsSheet: View {
     /// 사본을 미리 골라 둔 묶음. 사용자가 푼 것을 다시 고르지 않는다.
     @State private var offered = Set<PhotoID>()
     @State private var busy = false
+    @AppStorage("twinsOrder") private var order = Twins.Order.most
 
     private var groups: [SimilarGroup] { app.twins.groups }
     private var chosen: [Photo] { groups.flatMap(\.photos).filter { out.contains($0.id) } }
 
     var body: some View {
-        let copies = groups.filter(\.isCopies), near = groups.filter { !$0.isCopies }
+        let shown = Twins.sorted(groups, by: order)
         VStack(spacing: 0) {
             ScrollViewReader { page in
             ScrollView {
@@ -36,8 +37,7 @@ struct TwinsSheet: View {
                         }
                         .padding(.top, 12)
                     }
-                    if !copies.isEmpty { section("똑같은 사진", "같은 사진이 여러 번 저장돼 있어요. 가장 큰 것을 남겨요.", copies) }
-                    if !near.isEmpty { section("비슷한 사진", "이어서 찍은 사진이에요. 눈을 뜨고 또렷한 사진을 베스트로 골랐어요.", near) }
+                    if !shown.isEmpty { list(shown) }
                     if app.twins.ready, app.twins.missed > 0 {
                         Text("\(Say.count(app.twins.missed))장은 아이폰에 사진이 없어 살펴보지 못했어요.").font(.system(size: 14)).monospacedDigit().foregroundStyle(Theme.sub.ui).padding(.top, 12)
                     }
@@ -47,7 +47,7 @@ struct TwinsSheet: View {
             #if targetEnvironment(simulator)
             // 비슷한 사진 묶음을 지우기로 한 모습을 찍는다.
             .task {
-                guard UserDefaults.standard.integer(forKey: "twins") == 3, let one = groups.first(where: { !$0.isCopies }) else { return }
+                guard UserDefaults.standard.integer(forKey: "twins") == 3, let one = shown.first(where: { !$0.isCopies }) else { return }
                 thin(one)
                 page.scrollTo(one.id, anchor: .top)
             }
@@ -81,18 +81,24 @@ struct TwinsSheet: View {
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 14)
     }
 
-    @ViewBuilder private func section(_ title: String, _ note: String, _ own: [SimilarGroup]) -> some View {
+    @ViewBuilder private func list(_ own: [SimilarGroup]) -> some View {
         let all = own.allSatisfy(done)
+        if own.count > 1 {
+            Picker("순서", selection: $order.animation(.snappy(duration: 0.3))) {
+                Text("많은 순").tag(Twins.Order.most)
+                Text("날짜순").tag(Twins.Order.recent)
+            }
+            .pickerStyle(.segmented).padding(.top, 4)
+        }
         HStack {
-            Text("\(title)  \(Say.count(own.count))묶음").font(.system(size: 18, weight: .bold)).monospacedDigit()
+            Text("\(Say.count(own.count))묶음").font(.system(size: 18, weight: .bold)).monospacedDigit()
             Spacer(minLength: 8)
             if own.count > 1 {
                 Button(all ? "모두 취소" : "모두 베스트만") { for group in own { if all { out.subtract(group.photos.map(\.id)) } else { thin(group) } } }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent.ui).buttonStyle(.plain).frame(minHeight: 44).contentShape(Rectangle())
             }
         }
-        .padding(.top, 14)
-        Text(note).font(.system(size: 14)).foregroundStyle(Theme.sub.ui).fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 10)
         ForEach(own) { group in
             TwinCard(group: group, out: out, thinned: done(group), toggle: { if out.remove($0) == nil { out.insert($0) } },
                      best: { id in
@@ -143,7 +149,10 @@ private struct TwinCard: View {
     var body: some View {
         let first = group.photos[0], spare = group.preselected
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(Say.day(first.date)), \(group.photos.count)장").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Say.count(group.photos.count))장, \(Say.day(first.date))").font(.system(size: 17, weight: .bold)).monospacedDigit()
+                Text(group.isCopies ? "똑같은 사진이에요. 가장 큰 것을 남겨요" : "이어서 찍은 비슷한 사진이에요").font(.system(size: 14)).foregroundStyle(Theme.sub.ui)
+            }
             big
             ScrollView(.horizontal) {
                 HStack(spacing: 6) { ForEach(group.photos) { small($0) } }

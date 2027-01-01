@@ -128,6 +128,7 @@ shot t1-card -skin space -twins 1
 shot t2-sheet -skin space -twins 2
 shot t3-sheet-light -skin gallery -twins 2
 shot t4-similar -skin space -twins 3
+shot t6-recent -skin space -twins 2 -twinsOrder recent
 shot t5-tidy -skin space -twins 1 -tab 1
 # 얼굴로 사진 모으기. 공개 사진(NASA) 한 장을 여섯 가지로 바꾼 연습용 얼굴을 쓴다.
 xcrun simctl addmedia "$DEVICE" samples-faces/*.jpg; sleep 3
