@@ -8,7 +8,10 @@ on:
   push:
     branches: [main, 'claude/**']
     paths: ['ios/**', '.github/workflows/compile.yml']
+  # 코드를 고치지 않고 직접 돌릴 때. 커밋 글에 적는 것과 같은 표시를 적는다.
   workflow_dispatch:
+    inputs:
+      what: { description: '[mac] [shots] [face] [tour:testTour]', default: '[mac]' }
 concurrency:
   group: compile-${{ github.ref }}
   cancel-in-progress: true
@@ -17,9 +20,8 @@ permissions:
 jobs:
   compile:
     if: >-
-      !github.event.repository.private && (github.event_name == 'workflow_dispatch'
-      || contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[shots]')
-      || contains(github.event.head_commit.message, '[face]') || contains(github.event.head_commit.message, '[tour'))
+      !github.event.repository.private && (contains((inputs.what || github.event.head_commit.message), '[mac]') || contains((inputs.what || github.event.head_commit.message), '[shots]')
+      || contains((inputs.what || github.event.head_commit.message), '[face]') || contains((inputs.what || github.event.head_commit.message), '[tour'))
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -37,30 +39,32 @@ jobs:
             || { mkdir -p build/shots; grep -E "error:|warning: unre" build.log | sort -u | head -100 | tee build/shots/errors.txt; tail -5 build.log; exit 1; }
           grep -E "App/.*warning:" build.log | sort -u | head -30 || true
       - name: 얼굴 AI 테스트
-        if: contains(github.event.head_commit.message, '[face]')
+        if: contains((inputs.what || github.event.head_commit.message), '[face]')
         run: |
           swift test --package-path ios/FaceKit 2>&1 | tee ios/build/shots/facekit.txt | grep -vE "^\\[" | tail -60
           exit "${PIPESTATUS[0]}"
       # 커밋 글에 [tour]를 적었을 때만 손가락 동작으로 한 바퀴 돌며 녹화한다. 15분쯤 걸린다. [tour:testTourLearned]처럼 적으면 그 검사만 한다.
       - name: 한 바퀴 돌며 녹화
-        if: contains(github.event.head_commit.message, '[tour')
+        if: contains((inputs.what || github.event.head_commit.message), '[tour')
+        env:
+          WHAT: ${{ inputs.what || github.event.head_commit.message }}
         run: |
           cd ios
-          export ONE="$(git log -1 --format=%B | sed -nE 's/.*\[tour:([A-Za-z]+)\].*/\1/p' | head -1)"
+          export ONE="$(echo "$WHAT" | sed -nE 's/.*\[tour:([A-Za-z]+)\].*/\1/p' | head -1)"
           xcodebuild -project PhotoTidy.xcodeproj -scheme Tour -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build-for-testing > tour-build.log 2>&1 \
             || { grep "error:" tour-build.log | sort -u | head; exit 1; }
           tools/tour.sh
       - name: 화면 찍기
-        if: contains(github.event.head_commit.message, '[shots]')
+        if: contains((inputs.what || github.event.head_commit.message), '[shots]')
         env:
           ONLY: ${{ github.ref_name == 'claude/project-thread-kldshc' && 'faces' || '' }}
         run: ios/tools/shots.sh
       - name: 찍은 화면을 ci-screenshots 브랜치에 올리기
         if: always()
         env:
-          # 얼굴 작업 화면이 다른 작업의 화면을 덮어쓰지 않게 따로 올린다.
-          SHOTS: ${{ github.ref_name == 'claude/project-thread-kldshc' && 'ci-screenshots-faces' || 'ci-screenshots' }}
+          # 가지마다 따로 올려 서로 덮어쓰지 않게 한다. main은 ci-screenshots, 나머지는 ci-가지_이름.
+          SHOTS: ${{ github.ref_name == 'main' && 'ci-screenshots' || format('ci-{0}', github.ref_name) }}
         run: |
           cd ios/build/shots && ls -la
           [ -n "$(ls -A)" ] || { echo "찍은 화면이 없다"; exit 0; }
