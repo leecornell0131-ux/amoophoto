@@ -1,5 +1,6 @@
 name: 컴파일 확인
-# 맥은 무료 시간이 10배로 줄어든다(한 달에 맥 200분). 그래서 올릴 때마다 돌지 않고, 커밋 글에 적었을 때만 돈다.
+# 공개 저장소(amoophoto)에서만 돈다. 거기서는 맥이 무료다. 비공개 저장소에서는 무료 시간을 쓰지 않게 시작하지 않는다.
+# 올릴 때마다 돌지 않고, 커밋 글에 적었을 때만 돈다.
 #   [mac]   컴파일만, 2분쯤       [shots] 컴파일하고 shots.only의 화면까지, 4분쯤
 #   [face]  얼굴 AI 테스트까지    [tour]  손가락 동작 녹화까지, 15~20분
 # 고칠 것을 모아 마지막 커밋에 한 번만 적는다. 안 적으면 시작하지 않아 시간이 들지 않는다.
@@ -16,8 +17,9 @@ permissions:
 jobs:
   compile:
     if: >-
-      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[shots]')
-      || contains(github.event.head_commit.message, '[face]') || contains(github.event.head_commit.message, '[tour')
+      !github.event.repository.private && (github.event_name == 'workflow_dispatch'
+      || contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[shots]')
+      || contains(github.event.head_commit.message, '[face]') || contains(github.event.head_commit.message, '[tour'))
     runs-on: macos-15
     timeout-minutes: 25
     steps:
